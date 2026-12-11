@@ -1,0 +1,9 @@
+[theme]
+base = "dark"
+baseFontSize = 16
+
+[client]
+toolbarMode = "viewer"
+
+[server]
+enableStaticServing = true

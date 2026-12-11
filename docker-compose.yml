@@ -1,0 +1,75 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: overtime
+      POSTGRES_USER: overtime_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the local .env file}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - overtime_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U overtime_app -d overtime"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  overtime-app:
+    build: .
+    container_name: jgivtek-overtime-container
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - ./app:/app
+    environment:
+      DATABASE_URL: postgresql://overtime_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the local .env file}@postgres:5432/overtime
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_REPLY_TO: ${SMTP_REPLY_TO:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  coverage-worker:
+    build: .
+    container_name: jgivtek-overtime-coverage-worker
+    command: ["python", "coverage_worker.py"]
+    volumes:
+      - ./app:/app
+    environment:
+      DATABASE_URL: postgresql://overtime_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the local .env file}@postgres:5432/overtime
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_REPLY_TO: ${SMTP_REPLY_TO:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      overtime-app:
+        condition: service_started
+    restart: unless-stopped
+
+  db-migrate:
+    build: .
+    working_dir: /workspace
+    command: ["python", "app/migrate_sqlite_to_postgres.py"]
+    environment:
+      DATABASE_URL: postgresql://overtime_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the local .env file}@postgres:5432/overtime
+    volumes:
+      - .:/workspace:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - migration
+
+volumes:
+  overtime_postgres_data:
